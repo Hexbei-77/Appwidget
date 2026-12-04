@@ -24,7 +24,10 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.hexbei.appwidget.data.Course
+import com.hexbei.appwidget.data.CourseFileParser
 import com.hexbei.appwidget.data.CourseRepository
+import com.hexbei.appwidget.data.AiCourseParser
+import com.hexbei.appwidget.net.ShareRepository
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
@@ -47,11 +50,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var adapter: CourseAdapter
     private val viewModel: CourseViewModel by viewModels()
 
-    /** PDF 文件选择（SAF 免权限） */
-    private val pdfPicker = registerForActivityResult(
+    /** 课表文件选择（SAF 免权限，支持 PDF / Word / CSV） */
+    private val filePicker = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
-        if (uri != null) importPdf(uri)
+        if (uri != null) importFile(uri)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -79,13 +82,15 @@ class MainActivity : AppCompatActivity() {
         recycler.adapter = adapter
 
         findViewById<FloatingActionButton>(R.id.fabAdd).setOnClickListener { showAddDialog() }
-        findViewById<TextView>(R.id.tvImportPdf).setOnClickListener { pickPdf() }
+        findViewById<TextView>(R.id.tvImportPdf).setOnClickListener { pickFile() }
         findViewById<TextView>(R.id.tvSettings).setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
         findViewById<TextView>(R.id.tvAbout).setOnClickListener {
             startActivity(Intent(this, AboutActivity::class.java))
         }
+        findViewById<TextView>(R.id.tvShare).setOnClickListener { shareSchedule() }
+        findViewById<TextView>(R.id.tvImportCode).setOnClickListener { importByCode() }
 
         // 订阅 ViewModel 里的课程列表：数据一变就刷新界面（生命周期感知，切后台不跑）
         lifecycleScope.launch {
@@ -109,6 +114,12 @@ class MainActivity : AppCompatActivity() {
         handleDeepLink(intent)
     }
 
+    /** 每次回到前台都重画一遍桌面组件，避免组件停留在旧的空白快照 */
+    override fun onResume() {
+        super.onResume()
+        WidgetRefreshHelper.refresh(this)
+    }
+
     /**
      * 解析深链：appwidget://course/{action}
      * 这个方法是 C6"深度链接"的落点——组件点击、快捷方式、adb / 浏览器都能走到同一套分发。
@@ -119,7 +130,7 @@ class MainActivity : AppCompatActivity() {
         when (uri.pathSegments.firstOrNull()) {
             "settings" -> startActivity(Intent(this, SettingsActivity::class.java))
             "add" -> showAddDialog()
-            "import" -> pickPdf()
+            "import" -> pickFile()
             null -> Unit
             else -> showDeepLinkHint(uri.pathSegments.first())
         }
@@ -299,47 +310,151 @@ class MainActivity : AppCompatActivity() {
         return start.coerceIn(1, 20) to end.coerceIn(start, 20)
     }
 
-    /** 选择 PDF 并导入 */
-    private fun pickPdf() {
-        pdfPicker.launch(arrayOf("application/pdf"))
+    /** 选择课表文件（PDF / Word / CSV） */
+    private fun pickFile() {
+        filePicker.launch(
+            arrayOf(
+                "application/pdf",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "text/csv",
+                "text/plain",
+                "application/octet-stream"
+            )
+        )
     }
 
-    private fun importPdf(uri: android.net.Uri) {
+    /** 读取选中的文件，按格式解析；本地识别不出时再尝试云端归一化 */
+    private fun importFile(uri: android.net.Uri) {
         lifecycleScope.launch {
-            val parsed = withContext(Dispatchers.IO) {
-                try {
-                    val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                        ?: return@withContext emptyList<Course>()
-                    PdfCourseParser.parse(bytes.inputStream())
-                } catch (e: Exception) {
-                    emptyList<Course>()
-                }
+            val bytes = withContext(Dispatchers.IO) {
+                contentResolver.openInputStream(uri)?.use { it.readBytes() }
             }
-            if (parsed.isEmpty()) {
-                Toast.makeText(this@MainActivity, "没有从 PDF 识别出课程，请手动添加", Toast.LENGTH_SHORT).show()
+            if (bytes == null) {
+                Toast.makeText(this@MainActivity, "文件读取失败", Toast.LENGTH_SHORT).show()
                 return@launch
             }
-            AlertDialog.Builder(this@MainActivity)
-                .setTitle("导入课表")
-                .setMessage("从 PDF 识别到 ${parsed.size} 门课，确定导入吗？\n（识别不到的请手动添加，已存在的不重复导入）")
-                .setPositiveButton("导入") { _, _ ->
-                    lifecycleScope.launch {
-                        withContext(Dispatchers.IO) {
-                            val repo = CourseRepository(this@MainActivity)
-                            val existing = repo.getAll()
-                            parsed.filter { p ->
-                                existing.none {
-                                    it.weekday == p.weekday && it.startSlot == p.startSlot && it.name == p.name
-                                }
-                            }.forEach { repo.insert(it) }
+            val type = detectExtension(bytes)
+            var parsed = withContext(Dispatchers.IO) {
+                try {
+                    when (type) {
+                        "pdf" -> PdfCourseParser.parse(bytes.inputStream())
+                        else -> CourseFileParser.parse(type, bytes)
+                    }
+                } catch (e: Exception) {
+                    emptyList()
+                }
+            }
+            // 本地规则没识别出来，且不是 PDF 时，有大模型 key 就走云端归一化，失败保持空
+            if (parsed.isEmpty() && type != "pdf") {
+                val raw = bytes.toString(Charsets.UTF_8)
+                val ai = withContext(Dispatchers.IO) { AiCourseParser.normalize(raw) }
+                if (!ai.isNullOrEmpty()) parsed = ai
+            }
+            if (parsed.isEmpty()) {
+                Toast.makeText(this@MainActivity, "没有识别出课程，请手动添加", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            confirmImport(parsed)
+        }
+    }
+
+    /** 按文件头判断类型：%PDF 开头是 PDF，PK 开头是 docx(zip)，其余按 CSV 文本处理 */
+    private fun detectExtension(bytes: ByteArray): String {
+        val head = bytes.take(4).joinToString("") {
+            it.toInt().and(0xFF).toString(16).padStart(2, '0')
+        }
+        return when {
+            head.startsWith("25504446") -> "pdf"
+            head.startsWith("504b") -> "docx"
+            else -> "csv"
+        }
+    }
+
+    /** 通用导入确认：识别到一批课程，问用户是否导入（已存在的不重复导入） */
+    private fun confirmImport(parsed: List<Course>) {
+        AlertDialog.Builder(this@MainActivity)
+            .setTitle("导入课表")
+            .setMessage("识别到 ${parsed.size} 门课，确定导入吗？\n（已存在的不重复导入，识别不到的可手动添加）")
+            .setPositiveButton("导入") { _, _ ->
+                lifecycleScope.launch {
+                    withContext(Dispatchers.IO) {
+                        val repo = CourseRepository(this@MainActivity)
+                        val existing = repo.getAll()
+                        parsed.filter { p ->
+                            existing.none {
+                                it.weekday == p.weekday && it.startSlot == p.startSlot && it.name == p.name
+                            }
+                        }.forEach { repo.insert(it) }
+                    }
+                    viewModel.refresh()
+                    WidgetRefreshHelper.refresh(this@MainActivity)
+                    Toast.makeText(this@MainActivity, "导入完成", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    /** 分享当前课表：上传到云端，生成分享码给对方 */
+    private fun shareSchedule() {
+        val current = viewModel.courses.value
+        if (current.isEmpty()) {
+            Toast.makeText(this, "课表还是空的，先添加课程再分享", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val progress = AlertDialog.Builder(this).setMessage("正在上传课表…").show()
+        lifecycleScope.launch {
+            val result = runCatching { ShareRepository.upload(current) }
+            progress.dismiss()
+            result.onSuccess { code ->
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("分享码")
+                    .setMessage("把下面的码发给对方，对方在「码导入」里输入即可拉取课表：\n\n$code")
+                    .setPositiveButton("复制") { _, _ ->
+                        val cm = getSystemService(android.content.ClipboardManager::class.java)
+                        cm?.setPrimaryClip(
+                            android.content.ClipData.newPlainText("分享码", code)
+                        )
+                        Toast.makeText(this@MainActivity, "已复制分享码", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton("关闭", null)
+                    .show()
+            }.onFailure {
+                Toast.makeText(this@MainActivity, "分享失败，请检查网络后重试", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    /** 凭分享码从云端拉取对方的课表 */
+    private fun importByCode() {
+        val et = EditText(this).apply { hint = "输入对方给的分享码" }
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 16, 48, 0)
+            addView(et)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("输码导入")
+            .setView(wrap)
+            .setPositiveButton("导入") { _, _ ->
+                val code = et.text.toString().trim()
+                if (code.isEmpty()) return@setPositiveButton
+                val progress = AlertDialog.Builder(this@MainActivity).setMessage("正在拉取课表…").show()
+                lifecycleScope.launch {
+                    val result = runCatching { ShareRepository.download(code) }
+                    progress.dismiss()
+                    result.onSuccess { parsed ->
+                        if (parsed.isEmpty()) {
+                            Toast.makeText(this@MainActivity, "没有取到课程", Toast.LENGTH_SHORT).show()
+                            return@onSuccess
                         }
-                        viewModel.refresh()
-                        WidgetRefreshHelper.refresh(this@MainActivity)
-                        Toast.makeText(this@MainActivity, "导入完成", Toast.LENGTH_SHORT).show()
+                        confirmImport(parsed)
+                    }.onFailure {
+                        Toast.makeText(this@MainActivity, "导入失败，请检查分享码或网络", Toast.LENGTH_SHORT).show()
                     }
                 }
-                .setNegativeButton("取消", null)
-                .show()
-        }
+            }
+            .setNegativeButton("取消", null)
+            .show()
     }
 }
