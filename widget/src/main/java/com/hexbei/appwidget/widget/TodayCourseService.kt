@@ -5,7 +5,7 @@ import android.content.Intent
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 import com.hexbei.appwidget.CurrentWeekStore
-import com.hexbei.appwidget.R
+import com.hexbei.appwidget.widget.R
 import com.hexbei.appwidget.ScheduleEngine
 import com.hexbei.appwidget.SlotTime
 import com.hexbei.appwidget.WidgetStore

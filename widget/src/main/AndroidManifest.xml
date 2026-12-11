@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+
+        <!-- 今日课程桌面小组件 -->
+        <receiver
+            android:name="com.hexbei.appwidget.widget.TodayCourseWidget"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/today_course_widget_info" />
+        </receiver>
+
+        <!-- 下一节课 + 倒计时 合并桌面组件（4×2 横幅） -->
+        <receiver
+            android:name="com.hexbei.appwidget.widget.NextCountdownWidget"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/next_countdown_widget_info" />
+        </receiver>
+
+        <!-- 今日签到桌面小组件 -->
+        <receiver
+            android:name="com.hexbei.appwidget.widget.CheckInWidget"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/checkin_widget_info" />
+        </receiver>
+
+        <!-- 周历视图桌面小组件 -->
+        <receiver
+            android:name="com.hexbei.appwidget.widget.WeekViewWidget"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/week_view_widget_info" />
+        </receiver>
+
+        <!-- 周进度环桌面小组件 -->
+        <receiver
+            android:name="com.hexbei.appwidget.widget.WeekProgressWidget"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/week_progress_widget_info" />
+        </receiver>
+
+        <!-- 今日课程列表数据服务（ListView 的数据源） -->
+        <service
+            android:name="com.hexbei.appwidget.widget.TodayCourseService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
+    </application>
+
+</manifest>

@@ -12,7 +12,7 @@ import android.content.Intent
 import android.view.View
 import android.widget.RemoteViews
 import com.hexbei.appwidget.CurrentWeekStore
-import com.hexbei.appwidget.R
+import com.hexbei.appwidget.widget.R
 import com.hexbei.appwidget.ScheduleEngine
 import com.hexbei.appwidget.SlotTime
 import com.hexbei.appwidget.ThemePalette

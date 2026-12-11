@@ -14,8 +14,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.widget.RemoteViews
 import com.hexbei.appwidget.CurrentWeekStore
-import com.hexbei.appwidget.MainActivity
-import com.hexbei.appwidget.R
+import com.hexbei.appwidget.widget.R
 import com.hexbei.appwidget.ScheduleEngine
 import com.hexbei.appwidget.ThemePalette
 import com.hexbei.appwidget.WidgetStore

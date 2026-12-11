@@ -9,8 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
 import com.hexbei.appwidget.CurrentWeekStore
-import com.hexbei.appwidget.MainActivity
-import com.hexbei.appwidget.R
+import com.hexbei.appwidget.widget.R
 import com.hexbei.appwidget.ThemePalette
 import com.hexbei.appwidget.WidgetStore
 

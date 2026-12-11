@@ -8,7 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
 import android.widget.Toast
-import com.hexbei.appwidget.R
+import com.hexbei.appwidget.widget.R
 import com.hexbei.appwidget.ThemePalette
 import com.hexbei.appwidget.WidgetStore
 import java.text.SimpleDateFormat

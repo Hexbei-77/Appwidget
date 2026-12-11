@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.content.Context
 import com.hexbei.appwidget.widget.CheckInWidget
 import com.hexbei.appwidget.widget.NextCountdownWidget
+import com.hexbei.appwidget.widget.R
 import com.hexbei.appwidget.widget.TodayCourseWidget
 import com.hexbei.appwidget.widget.WeekProgressWidget
 import com.hexbei.appwidget.widget.WeekViewWidget

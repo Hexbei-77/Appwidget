@@ -30,13 +30,11 @@ object WidgetIntents {
 
     /**
      * 小组件点击用的 PendingIntent。
-     * 用"显式组件 + ACTION_VIEW + data"：既能保证一定能打开 App（不依赖系统解析 intent-filter，
-     * 避免历史上"点击无响应"的坑），又携带深链数据供 App 分发。
+     * 用隐式 ACTION_VIEW + 深链 data：交给系统按 MainActivity 里注册的 intent-filter 解析到主界面，
+     * 这样 core/widget 模块不需要反向依赖主 App，又能携带深链数据供 App 分发。
      */
     fun open(context: Context, action: String): PendingIntent {
-        val intent = Intent(context, MainActivity::class.java).apply {
-            this.action = Intent.ACTION_VIEW
-            data = uri(action)
+        val intent = Intent(Intent.ACTION_VIEW, uri(action)).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }
         return PendingIntent.getActivity(

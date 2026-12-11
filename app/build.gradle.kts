@@ -4,7 +4,7 @@ plugins {
 
 import java.util.Properties
 
-// 读取本地 local.properties（已被 Git 忽略），把密钥注入 BuildConfig，不写进公开代码
+// 读取本地 local.properties，把密钥注入 BuildConfig，不写死在公开代码里
 val localProps = Properties()
 val localPropsFile = rootProject.file("local.properties")
 if (localPropsFile.exists()) {
@@ -48,6 +48,8 @@ android {
 }
 
 dependencies {
+    implementation(project(":core"))
+    implementation(project(":widget"))
     implementation(libs.androidx.activity.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.constraintlayout)

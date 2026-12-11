@@ -21,5 +21,7 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Appwidget"
+include(":core")
+include(":widget")
 include(":app")
  
