@@ -9,12 +9,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import androidx.lifecycle.lifecycleScope
-import com.hexbei.appwidget.data.CourseRepository
-import com.hexbei.appwidget.data.DemoCourses
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * 小组件设置页（App 的"配角"配置页）：
@@ -36,7 +30,6 @@ class SettingsActivity : AppCompatActivity() {
         setupDynamicBgSection()
         setupWeekSection()
         setupMottoSection()
-        setupDemoSection()
     }
 
     /** 1. 主题色列表 */
@@ -196,35 +189,6 @@ class SettingsActivity : AppCompatActivity() {
             }
             .setNegativeButton("取消", null)
             .show()
-    }
-
-    /** 6. 演示模式：一键写入铺满一周的演示课表 */
-    private fun setupDemoSection() {
-        val demoContainer = findViewById<LinearLayout>(R.id.demoContainer)
-        val btn = TextView(this).apply {
-            text = "一键铺满一周演示课表"
-            textSize = 15f
-            setPadding(24.dp(), 14.dp(), 24.dp(), 14.dp())
-            setBackgroundColor(0xFFF0F0F0.toInt())
-            setTextColor(Color.DKGRAY)
-            setOnClickListener {
-                lifecycleScope.launch {
-                    withContext(Dispatchers.IO) {
-                        DemoCourses.load(CourseRepository(this@SettingsActivity))
-                    }
-                    WidgetRefreshHelper.refresh(this@SettingsActivity)
-                    Toast.makeText(
-                        this@SettingsActivity,
-                        "已写入演示课表，桌面组件已刷新",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-            }
-        }
-        demoContainer.addView(btn, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ))
     }
 
     private fun Int.dp(): Int = (this * resources.displayMetrics.density).toInt()

@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <!-- 顶部定位 -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="#F0EBF7"
+            android:padding="18dp"
+            android:text="课程表 · 桌面小组件生态"
+            android:textColor="#3E2A63"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:lineSpacingExtra="6dp"
+            android:text="本项目选题为 C6「桌面小组件生态」：主 App 负责录课、查看与配置，五个桌面小组件在主屏展示课程信息，并通过深度链接、应用快捷方式和动态主题与主 App 联动。"
+            android:textColor="#444444"
+            android:textSize="15sp" />
+
+        <!-- 主 App 界面 -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="一、主 App 界面"
+            android:textColor="#222222"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:lineSpacingExtra="6dp"
+            android:text="· 课程列表页：展示全部课程，空课时给出提示\n· 课程详情页：点列表项进入，查看单门课的时间、教室、教师\n· 小组件设置页：切换主题色、字号、动态背景、当前周与鼓励语\n· 关于页：项目功能与技术说明"
+            android:textColor="#444444"
+            android:textSize="15sp" />
+
+        <!-- 桌面小组件 -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="二、桌面小组件"
+            android:textColor="#222222"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:lineSpacingExtra="6dp"
+            android:text="· 今日课程：当天全部课程的可滚动列表\n· 下一节 + 倒计时：课程名与距上课的天 / 时 / 分\n· 本周课表：周一到周日、按节次对齐的整周网格\n· 本周进度环：本周已上节数占比 + 自定义鼓励语\n· 今日签到：点一下打卡，第二天自动重置"
+            android:textColor="#444444"
+            android:textSize="15sp" />
+
+        <!-- 技术实现对照 -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="三、技术实现"
+            android:textColor="#222222"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:lineSpacingExtra="6dp"
+            android:text="· 原生 Kotlin 开发，未使用跨平台框架\n· 课程数据以 JSON 文件保存在 App 私有目录\n· 数据通过 ViewModel + 协程加载，界面订阅状态流，不阻塞主线程\n· 网络请求：课表云分享码互传、云端智能解析，均在后台线程执行并带失败兜底\n· 排课算法：判断今天上什么课、下一节、正在上课与本周进度\n· 对空数据、解析失败、网络失败都有提示，不会白屏或崩溃"
+            android:textColor="#444444"
+            android:textSize="15sp" />
+
+        <!-- 导入与分享 -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="四、导入与分享"
+            android:textColor="#222222"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:lineSpacingExtra="6dp"
+            android:text="· AI 智能导入：支持 PDF、Word（docx）、CSV 课表文件，本地规则先解析，识别不出时再交由云端大模型整理成课程\n· 课表分享：把当前课表上传生成分享码，另一台设备输入码即可拉取\n· 手动添加：也可以在列表页点右下角 + 逐门录入"
+            android:textColor="#444444"
+            android:textSize="15sp" />
+
+        <!-- 使用方法 -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="五、使用方法"
+            android:textColor="#222222"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:lineSpacingExtra="6dp"
+            android:text="1. 点「AI 导入」选择课表文件，或点右下角 + 手动加课；\n2. 长按桌面空白处，把需要的小组件拖到主屏；\n3. 进「设置」调整主题、字号、当前周与鼓励语；\n4. 点桌面组件可查看对应课程的简要信息。"
+            android:textColor="#444444"
+            android:textSize="15sp" />
+
+    </LinearLayout>
+
+</ScrollView>
