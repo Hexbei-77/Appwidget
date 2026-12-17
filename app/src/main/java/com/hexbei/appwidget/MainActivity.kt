@@ -91,6 +91,7 @@ class MainActivity : AppCompatActivity() {
         }
         findViewById<TextView>(R.id.tvShare).setOnClickListener { shareSchedule() }
         findViewById<TextView>(R.id.tvImportCode).setOnClickListener { importByCode() }
+        attachBackupEntry()
 
         // 订阅 ViewModel 里的课程列表：数据一变就刷新界面（生命周期感知，切后台不跑）
         lifecycleScope.launch {
@@ -100,6 +101,23 @@ class MainActivity : AppCompatActivity() {
                     findViewById<TextView>(R.id.tvEmpty).visibility =
                         if (list.isEmpty()) View.VISIBLE else View.GONE
                     pushDynamicShortcuts(list)
+                }
+            }
+        }
+
+lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.loadError.collect { message ->
+                    if (message != null) {
+                        val empty = findViewById<TextView>(R.id.tvEmpty)
+                        if (viewModel.courses.value.isEmpty()) {
+                            empty.text = "课表读取失败：$message"
+                            empty.visibility = View.VISIBLE
+                        }
+                        Toast.makeText(this@MainActivity, "课表读取失败：$message", Toast.LENGTH_LONG).show()
+                    } else {
+                        findViewById<TextView>(R.id.tvEmpty).text = "还没有课程\n点右下角 + 添加第一门课吧"
+                    }
                 }
             }
         }
@@ -117,9 +135,26 @@ class MainActivity : AppCompatActivity() {
     /** 每次回到前台都重画一遍桌面组件，避免组件停留在旧的空白快照 */
     override fun onResume() {
         super.onResume()
+        viewModel.refresh()
         WidgetRefreshHelper.refresh(this)
     }
 
+    /** Show the P6 launcher action only in the enhanced build. */
+    private fun attachBackupEntry() {
+        if (BuildConfig.FLAVOR != "enhanced") return
+        val header = (findViewById<TextView>(R.id.tvAbout).parent as? LinearLayout)?.parent as? LinearLayout ?: return
+        val button = TextView(this).apply {
+            text = "课表备份助手"
+            textSize = 13f
+            setTextColor(0xFF6750A4.toInt())
+            setPadding(12, 10, 12, 10)
+            setBackgroundResource(R.drawable.chip_action)
+            setOnClickListener {
+                startActivity(Intent().setClassName(this@MainActivity, "$packageName.BackupActivity"))
+            }
+        }
+        header.addView(button)
+    }
     /**
      * 解析深链：appwidget://course/{action}
      * 这个方法是 C6"深度链接"的落点——组件点击、快捷方式、adb / 浏览器都能走到同一套分发。
@@ -268,7 +303,7 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 if (name.isEmpty() || weekday == null || weekday !in 1..7 ||
-                    start == null || start !in 1..10 || end == null || end < start
+                    start == null || start !in 1..10 || end == null || end !in start..10
                 ) {
                     Toast.makeText(this, "请把课程名、星期、节次填对", Toast.LENGTH_SHORT).show()
                     return@setPositiveButton
@@ -326,11 +361,26 @@ class MainActivity : AppCompatActivity() {
     /** 读取选中的文件，按格式解析；本地识别不出时再尝试云端归一化 */
     private fun importFile(uri: android.net.Uri) {
         lifecycleScope.launch {
-            val bytes = withContext(Dispatchers.IO) {
-                contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            val readResult = runCatching {
+                withContext(Dispatchers.IO) {
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        val output = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        var total = 0
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            if (total > 20 * 1024 * 1024) throw IllegalArgumentException("文件超过 20 MB")
+                            output.write(buffer, 0, count)
+                        }
+                        output.toByteArray()
+                    }
+                }
             }
-            if (bytes == null) {
-                Toast.makeText(this@MainActivity, "文件读取失败", Toast.LENGTH_SHORT).show()
+            val bytes = readResult.getOrNull()
+            if (readResult.isFailure || bytes == null || bytes.isEmpty()) {
+                Toast.makeText(this@MainActivity, "文件为空、读取失败或超过 20 MB", Toast.LENGTH_SHORT).show()
                 return@launch
             }
             val type = detectExtension(bytes)
@@ -345,7 +395,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             // 本地规则没识别出来，且不是 PDF 时，有大模型 key 就走云端归一化，失败保持空
-            if (parsed.isEmpty() && type != "pdf") {
+            if (parsed.isEmpty() && type == "csv") {
                 val raw = bytes.toString(Charsets.UTF_8)
                 val ai = withContext(Dispatchers.IO) { AiCourseParser.normalize(raw) }
                 if (!ai.isNullOrEmpty()) parsed = ai
@@ -377,18 +427,16 @@ class MainActivity : AppCompatActivity() {
             .setMessage("识别到 ${parsed.size} 门课，确定导入吗？\n（已存在的不重复导入，识别不到的可手动添加）")
             .setPositiveButton("导入") { _, _ ->
                 lifecycleScope.launch {
-                    withContext(Dispatchers.IO) {
-                        val repo = CourseRepository(this@MainActivity)
-                        val existing = repo.getAll()
-                        parsed.filter { p ->
-                            existing.none {
-                                it.weekday == p.weekday && it.startSlot == p.startSlot && it.name == p.name
-                            }
-                        }.forEach { repo.insert(it) }
+                    val result = runCatching {
+                        withContext(Dispatchers.IO) { CourseRepository(this@MainActivity).merge(parsed) }
                     }
-                    viewModel.refresh()
-                    WidgetRefreshHelper.refresh(this@MainActivity)
-                    Toast.makeText(this@MainActivity, "导入完成", Toast.LENGTH_SHORT).show()
+                    result.onSuccess { added ->
+                        viewModel.refresh()
+                        WidgetRefreshHelper.refresh(this@MainActivity)
+                        Toast.makeText(this@MainActivity, "导入完成，新增 $added 门（重复课程已跳过）", Toast.LENGTH_SHORT).show()
+                    }.onFailure {
+                        Toast.makeText(this@MainActivity, "导入失败：${it.message ?: "课程文件或存储不可用"}", Toast.LENGTH_LONG).show()
+                    }
                 }
             }
             .setNegativeButton("取消", null)

@@ -94,7 +94,7 @@ object AiCourseParser {
                     oddEven = o.optInt("oddEven"),
                     colorIndex = o.optInt("colorIndex")
                 )
-            }.filter { it.name.isNotBlank() && it.weekday in 1..7 && it.startSlot in 1..10 }
+            }.filter { it.name.isNotBlank() && it.name.length <= 120 && it.teacher.length <= 120 && it.location.length <= 200 && it.weekday in 1..7 && it.startSlot in 1..10 && it.endSlot in it.startSlot..10 && it.startWeek in 1..20 && it.endWeek in it.startWeek..20 && it.oddEven in 0..2 && it.colorIndex in 0..7 }
             if (list.isEmpty()) null else list
         } catch (e: Exception) {
             null

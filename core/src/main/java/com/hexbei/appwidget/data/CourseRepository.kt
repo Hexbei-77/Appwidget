@@ -2,62 +2,138 @@ package com.hexbei.appwidget.data
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
-/**
- * 课程数据仓库（第一版：JSON 文件持久化）
- *
- * 设计目标：
- *  1. 用 App 私有目录下的 courses.json 存数据，零第三方依赖，编译零风险。
- *  2. 实现 CourseDao 接口，和 Room 的 DAO 完全同构（增删改查），
- *     之后升级到 Room 时只需替换实现类，UI 层不用改。
- *
- * 所有读写都在 IO 调度器执行，避免阻塞主线程（符合协程要求）。
- */
+/** App-private JSON store. All read/modify/write operations are serialized and writes are atomic. */
 class CourseRepository(context: Context) : CourseDao {
 
-    private val file: File = File(context.filesDir, "courses.json")
+    private val file = File(context.filesDir, FILE_NAME)
 
-    /** 读取全部课程 */
     override suspend fun getAll(): List<Course> = withContext(Dispatchers.IO) {
-        if (!file.exists()) return@withContext emptyList()
-        val arr = JSONArray(file.readText())
-        (0 until arr.length()).map { Course.fromJson(arr.getJSONObject(it)) }
+        mutex.withLock { readAll() }
     }
 
-    /** 按 id 获取单门课程 */
     override suspend fun getById(id: Long): Course? = withContext(Dispatchers.IO) {
-        getAll().firstOrNull { it.id == id }
+        mutex.withLock { readAll().firstOrNull { it.id == id } }
     }
 
-    /** 新增课程，返回新 id */
     override suspend fun insert(course: Course): Long = withContext(Dispatchers.IO) {
-        val list = getAll().toMutableList()
-        val newId = (list.maxOfOrNull { it.id } ?: 0L) + 1
-        list.add(course.copy(id = newId))
-        save(list)
-        newId
+        mutex.withLock {
+            requireValid(course)
+            val list = readAll().toMutableList()
+            val newId = (list.maxOfOrNull { it.id } ?: 0L) + 1L
+            if (newId <= 0L) throw IOException("课程编号已超出范围")
+            list.add(course.copy(id = newId))
+            writeAll(list)
+            newId
+        }
     }
 
-    /** 更新课程 */
     override suspend fun update(course: Course) = withContext(Dispatchers.IO) {
-        val list = getAll().toMutableList()
-        val idx = list.indexOfFirst { it.id == course.id }
-        if (idx >= 0) list[idx] = course
-        save(list)
+        mutex.withLock {
+            requireValid(course)
+            val list = readAll().toMutableList()
+            val idx = list.indexOfFirst { it.id == course.id }
+            if (idx >= 0) {
+                list[idx] = course
+                writeAll(list)
+            }
+        }
     }
 
-    /** 删除课程 */
     override suspend fun delete(id: Long) = withContext(Dispatchers.IO) {
-        save(getAll().filterNot { it.id == id })
+        mutex.withLock {
+            val list = readAll()
+            if (list.any { it.id == id }) writeAll(list.filterNot { it.id == id })
+        }
     }
 
-    /** 将课程列表写入文件 */
-    private fun save(list: List<Course>) {
+    /** Merge courses by schedule identity; incoming IDs are ignored and freshly allocated. */
+    suspend fun merge(incoming: List<Course>): Int = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            if (incoming.size > MAX_COURSES) throw IOException("课程数量超出上限")
+            incoming.forEach(::requireValid)
+            val current = readAll().toMutableList()
+            val keys = current.mapTo(mutableSetOf()) { it.identityKey() }
+            var nextId = (current.maxOfOrNull { it.id } ?: 0L) + 1L
+            var added = 0
+            for (course in incoming) {
+                if (keys.add(course.identityKey())) {
+                    if (nextId <= 0L) throw IOException("课程编号已超出范围")
+                    current.add(course.copy(id = nextId++))
+                    added++
+                }
+            }
+            if (added > 0) writeAll(current)
+            added
+        }
+    }
+
+    private fun readAll(): List<Course> {
+        if (!file.exists()) return emptyList()
+        try {
+            val arr = JSONArray(file.readText(Charsets.UTF_8))
+            if (arr.length() > MAX_COURSES) throw IOException("课程文件中的课程数量超出上限")
+            return (0 until arr.length()).map { index ->
+                val value = arr.optJSONObject(index) ?: throw IOException("课程文件格式无效")
+                val course = try { Course.fromJson(value) } catch (e: Exception) {
+                    throw IOException("课程文件格式无效", e)
+                }
+                requireValid(course)
+                course
+            }
+        } catch (e: IOException) {
+            throw e
+        } catch (e: Exception) {
+            throw IOException("课程文件已损坏，原文件已保留", e)
+        }
+    }
+
+    private fun writeAll(list: List<Course>) {
+        if (list.size > MAX_COURSES) throw IOException("课程数量超出上限")
+        val parent = file.parentFile ?: throw IOException("课程存储目录不可用")
+        if (!parent.exists() && !parent.mkdirs()) throw IOException("无法创建课程存储目录")
+        val tmp = File(parent, "$FILE_NAME.tmp")
         val arr = JSONArray()
         list.sortedBy { it.id }.forEach { arr.put(it.toJson()) }
-        file.writeText(arr.toString())
+        try {
+            FileOutputStream(tmp).use { stream ->
+                stream.write(arr.toString().toByteArray(Charsets.UTF_8))
+                stream.fd.sync()
+            }
+            try {
+                Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        } catch (e: Exception) {
+            tmp.delete()
+            throw IOException("保存课程失败，原文件已保留", e)
+        }
+    }
+
+    private fun requireValid(course: Course) {
+        if (course.name.isBlank() || course.name.length > 120 || course.teacher.length > 120 || course.location.length > 200 || course.note.length > 2000 ||
+            course.weekday !in 1..7 || course.startSlot !in 1..10 || course.endSlot !in course.startSlot..10 ||
+            course.startWeek !in 1..20 || course.endWeek !in course.startWeek..20 || course.oddEven !in 0..2 || course.colorIndex !in 0..7
+        ) throw IOException("课程字段无效或超出范围")
+    }
+
+    private fun Course.identityKey(): String = listOf(
+        name.trim().lowercase(), weekday, startSlot, endSlot, startWeek, endWeek, oddEven
+    ).joinToString("|")
+
+    companion object {
+        private const val FILE_NAME = "courses.json"
+        private const val MAX_COURSES = 500
+        private val mutex = Mutex()
     }
 }

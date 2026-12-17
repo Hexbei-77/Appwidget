@@ -49,7 +49,9 @@ object ShareRepository {
 
     /** 凭分享码下载课表 */
     suspend fun download(code: String): List<Course> = withContext(Dispatchers.IO) {
-        val conn = (URL("$BASE/${code.trim()}").openConnection() as HttpURLConnection).apply {
+        val safeCode = code.trim()
+        if (!safeCode.matches(Regex("[A-Za-z0-9_-]{1,128}"))) throw IOException("分享码格式无效")
+        val conn = (URL("$BASE/$safeCode").openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 8000
             readTimeout = 8000

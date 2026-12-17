@@ -10,36 +10,29 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/**
- * 课程列表的 ViewModel：把"读课程数据"这件事从 Activity 里拿出来。
- *
- * 之前 MainActivity 直接在 lifecycleScope 里读写仓库，页面一旋转就重新拉一遍；
- * 现在数据放在 ViewModel 里，Activity 只负责"显示"，旋转屏幕不丢数据、不阻塞主线程，
- * 符合课程设计指南里"协程 + ViewModel"的要求。
- */
 class CourseViewModel(app: Application) : AndroidViewModel(app) {
-
     private val repo = CourseRepository(app)
     private val _courses = MutableStateFlow<List<Course>>(emptyList())
     val courses: StateFlow<List<Course>> = _courses.asStateFlow()
+    private val _loadError = MutableStateFlow<String?>(null)
+    val loadError: StateFlow<String?> = _loadError.asStateFlow()
 
-    init {
-        refresh()
-    }
+    init { refresh() }
 
-    /** 重新拉一次课程列表（增删改、导入后都调它） */
     fun refresh() {
-        viewModelScope.launch { _courses.value = repo.getAll() }
-    }
-
-    /** 删一门课，删完自动刷新列表 */
-    fun delete(id: Long) {
         viewModelScope.launch {
-            repo.delete(id)
-            refresh()
+            runCatching { repo.getAll() }
+                .onSuccess { _courses.value = it; _loadError.value = null }
+                .onFailure { _loadError.value = it.message ?: "课程数据读取失败" }
         }
     }
 
-    /** 详情页按 id 查一门课（详情页自己也能直接调） */
+    fun delete(id: Long) {
+        viewModelScope.launch {
+            runCatching { repo.delete(id) }.onSuccess { refresh() }
+                .onFailure { _loadError.value = it.message ?: "课程删除失败" }
+        }
+    }
+
     suspend fun getById(id: Long): Course? = repo.getById(id)
 }

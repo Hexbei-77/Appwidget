@@ -30,6 +30,12 @@ android {
         buildConfigField("String", "ZHIPU_API_KEY", "\"${localProps.getProperty("ZHIPU_API_KEY", "")}\"")
     }
 
+    flavorDimensions += "edition"
+    productFlavors {
+        create("basic") { dimension = "edition" }
+        create("enhanced") { dimension = "edition" }
+    }
+
     buildFeatures {
         buildConfig = true
     }

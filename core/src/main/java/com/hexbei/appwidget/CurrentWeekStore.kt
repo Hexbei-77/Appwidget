@@ -12,7 +12,7 @@ object CurrentWeekStore {
     private const val KEY = "current_week"
 
     fun get(context: Context): Int =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY, 1)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY, 1).coerceIn(1, 20)
 
     fun set(context: Context, week: Int) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
